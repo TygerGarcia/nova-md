@@ -16,7 +16,7 @@ const { loadPlugins, Registry, Router, parseCommand } = await import('../src/cor
 const { config, resolvePorts } = await import('../config.js')
 const { buildMenu } = await import('../src/plugins/core.js')
 const { createApiServer } = await import('../src/api/server.js')
-const { ytDlpAssetName, ensureYtDlp } = await import('../src/lib/downloader.js')
+const { ytDlpAssetName, ensureYtDlp, isFreshYtDlp, isYouTubeBotCheck, youtubeCookiesArgs } = await import('../src/lib/downloader.js')
 
 const tmpDb = path.join(os.tmpdir(), `nova-test-${process.pid}.json`)
 
@@ -76,6 +76,11 @@ test('yt-dlp asset names per platform + binary resolution (no system binary need
   assert.equal(ytDlpAssetName('darwin', 'arm64'), 'yt-dlp_macos')
   assert.equal(ytDlpAssetName('win32', 'x64'), 'yt-dlp.exe')
   assert.equal(ytDlpAssetName('freebsd', 'x64'), null)
+  assert.ok(isFreshYtDlp('2026.12.12')); assert.ok(!isFreshYtDlp('2024.06.01')); assert.ok(!isFreshYtDlp('bad'))
+  assert.ok(isYouTubeBotCheck("ERROR: [youtube] x: Sign in to confirm you're not a bot."))
+  assert.deepEqual(youtubeCookiesArgs({}), [])
+  assert.deepEqual(youtubeCookiesArgs({ YOUTUBE_COOKIES_FILE: '/tmp/c.txt' }, () => true), ['--cookies', '/tmp/c.txt'])
+  assert.throws(() => youtubeCookiesArgs({ YOUTUBE_COOKIES_FILE: '/tmp/nope.txt' }, () => false), /not found/)
   const bin = await ensureYtDlp()
   assert.equal(typeof bin, 'string'); assert.ok(bin.length > 0)
 })

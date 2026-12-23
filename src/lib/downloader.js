@@ -27,8 +27,16 @@ export function ytDlpCacheDir() {
 }
 const cachedBinaryPath = () => path.join(ytDlpCacheDir(), binaryName())
 
-function tryVersion(bin) {
-  return new Promise(res => execFile(bin, ['--version'], { timeout: 15000 }, (e) => res(!e)))
+function getYtVersion(bin) {
+  return new Promise(res => execFile(bin, ['--version'], { timeout: 15000 }, (e, stdout) => res(e ? null : (String(stdout || '').trim().split('\n')[0] || null))))
+}
+const tryVersion = async (bin) => !!(await getYtVersion(bin))
+// Builds from 2025+ handle YouTube's current player/PO-token changes; older
+// system builds (common on panels) get bot-checked, so we auto-upgrade those.
+export function isFreshYtDlp(version) {
+  const m = String(version || '').match(/^(\d{4})\.(\d{2})\.(\d{2})/)
+  if (!m) return false
+  return Number(m[1]) * 10000 + Number(m[2]) * 100 + Number(m[3]) >= 20250101
 }
 
 async function sha256File(file) {
@@ -78,17 +86,22 @@ export async function ensureYtDlp() {
   if (binaryPromise) return binaryPromise
   binaryPromise = (async () => {
     const cached = cachedBinaryPath()
-    const candidates = [process.env.YTDLP_PATH, 'yt-dlp', cached].filter(Boolean)
-    for (const candidate of candidates) {
-      if (await tryVersion(candidate)) { resolvedBinary = candidate; return candidate }
-    }
+    const envBin = process.env.YTDLP_PATH
+    if (envBin && (await getYtVersion(envBin))) { resolvedBinary = envBin; return envBin }
+    const sysVer = await getYtVersion('yt-dlp')
+    if (sysVer && isFreshYtDlp(sysVer)) { resolvedBinary = 'yt-dlp'; return 'yt-dlp' }
+    const cacheVer = await getYtVersion(cached)
+    if (cacheVer && isFreshYtDlp(cacheVer)) { resolvedBinary = cached; return cached }
+    // No fresh binary anywhere (e.g. old panel build): download the latest, fall back to whatever exists.
     try {
       await downloadBinary(cached)
+      resolvedBinary = cached
+      return cached
     } catch (e) {
+      if (sysVer) { console.error('[yt-dlp] auto-upgrade download failed, falling back to system yt-dlp:', e.message); resolvedBinary = 'yt-dlp'; return 'yt-dlp' }
+      if (cacheVer) { resolvedBinary = cached; return cached }
       throw new Error(`yt-dlp is not available and auto-download failed (${e.message}). Install yt-dlp, or set YTDLP_PATH to a yt-dlp binary.`)
     }
-    resolvedBinary = cached
-    return cached
   })()
   try { return await binaryPromise } catch (e) { binaryPromise = null; throw e }
 }
@@ -96,14 +109,56 @@ export async function hasYtDlp() {
   try { await ensureYtDlp(); return true } catch { return false }
 }
 
+export function youtubeCookiesArgs(env = process.env, exists = (f) => fs.existsSync(f)) {
+  const file = env.YOUTUBE_COOKIES_FILE || env.YTDLP_COOKIES_FILE || env.YTDLP_COOKIES || ''
+  if (!file) return []
+  if (!exists(file)) throw new Error(`YOUTUBE_COOKIES_FILE is set to "${file}" but that file was not found. Upload an exported Netscape cookies.txt there, or unset the variable.`)
+  return ['--cookies', file]
+}
+export function isYouTubeBotCheck(msg) {
+  return /sign in to confirm|confirm you'?re not a bot|cookies are (needed|required)|this helps protect our community/i.test(String(msg || ''))
+}
+export function friendlyYtError(err, hasCookies) {
+  const msg = err?.message || String(err)
+  if (isYouTubeBotCheck(msg)) {
+    return new Error(hasCookies
+      ? 'YouTube is still blocking this server with a bot check even with cookies — they may be expired. Re-export a fresh cookies.txt from an incognito YouTube session, update YOUTUBE_COOKIES_FILE, and retry.'
+      : 'YouTube blocked this server with a bot check (“sign in to confirm you\'re not a bot”) — common on hosting-panel IPs. Fix: export cookies.txt from your browser (incognito YouTube session), upload it to the bot folder, set YOUTUBE_COOKIES_FILE=cookies.txt in .env, then try again.')
+  }
+  return err
+}
+// On a bot check, retry through other player clients (android_vr/tv need no PO token).
+const CLIENT_ATTEMPTS = [
+  [],
+  ['--extractor-args', 'youtube:player_client=android_vr'],
+  ['--extractor-args', 'youtube:player_client=tv'],
+  ['--extractor-args', 'youtube:player_client=android,ios'],
+  ['--extractor-args', 'youtube:player_client=web_embedded'],
+]
+
 async function runYt(args, timeoutMs = 240000) {
   const bin = await ensureYtDlp()
-  return new Promise((resolve, reject) => {
-    execFile(bin, args, { timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
-      if (err) return reject(new Error(`yt-dlp failed: ${(stderr || err.message).split('\n').filter(Boolean).slice(-3).join(' ') || err.message}`))
+  const cookieArgs = youtubeCookiesArgs()
+  const head = args.slice(0, -1); const target = args[args.length - 1]
+  const execOnce = (extra) => new Promise((resolve, reject) => {
+    execFile(bin, [...cookieArgs, ...head, ...extra, target], { timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
+      if (err) {
+        const detail = (stderr || err.message).split('\n').filter(Boolean).slice(-3).join(' ')
+        return reject(new Error(`yt-dlp failed: ${detail || err.message}`))
+      }
       resolve(stdout)
     })
   })
+  let lastErr
+  for (let i = 0; i < CLIENT_ATTEMPTS.length; i++) {
+    try { return await execOnce(CLIENT_ATTEMPTS[i]) }
+    catch (e) {
+      lastErr = e
+      if (i === CLIENT_ATTEMPTS.length - 1 || !isYouTubeBotCheck(e.message)) break
+      console.error(`[yt-dlp] YouTube bot check — retrying with player_client ${CLIENT_ATTEMPTS[i + 1][1]}`)
+    }
+  }
+  throw friendlyYtError(lastErr, cookieArgs.length > 0)
 }
 const isUrl = (s) => /^https?:\/\/\S+$/i.test(String(s || '').trim())
 
