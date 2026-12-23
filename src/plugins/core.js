@@ -46,21 +46,36 @@ export function cmdBadges(c) {
   if (c.botAdminOnly) b.push('BOT-ADMIN')
   return b.length ? `[${b.join('·')}]` : ''
 }
+const DIVIDER = '━━━━━━━━━━━━━━━━━━━━━━'
+const BOLD_UPPER = '𝐀𝐁𝐂𝐃𝐄𝐅𝐆𝐇𝐈𝐉𝐊𝐋𝐌𝐍𝐎𝐏𝐐𝐑𝐒𝐓𝐔𝐕𝐖𝐗𝐘𝐙'
+const BOLD_LOWER = '𝐚𝐛𝐜𝐝𝐞𝐟𝐠𝐡𝐢𝐣𝐤𝐥𝐦𝐧𝐨𝐩𝐪𝐫𝐬𝐭𝐮𝐯𝐰𝐱𝐲𝐳'
+const BOLD_DIGITS = '𝟎𝟏𝟐𝟑𝟒𝟓𝟔𝟕𝟖𝟗'
+export function stylizeBold(s) {
+  const up = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'; const lo = 'abcdefghijklmnopqrstuvwxyz'; const di = '0123456789'
+  return [...String(s)].map(ch => {
+    if (up.includes(ch)) return [...BOLD_UPPER][up.indexOf(ch)]
+    if (lo.includes(ch)) return [...BOLD_LOWER][lo.indexOf(ch)]
+    if (di.includes(ch)) return [...BOLD_DIGITS][di.indexOf(ch)]
+    return ch
+  }).join('')
+}
+const cleanDisplayName = (s) => String(s || '').replace(/[*_~`]/g, '').trim().slice(0, 22)
+
 export function commandCard(ctx, c) {
   const pfx = ctx.store.data.settings.prefix || ctx.config.prefixes[0]
   const lines = [
-    `╭─「 *${pfx}${c.name}* 」 ${cmdBadges(c)}`,
-    `│ 📂 ${c.tags?.[0] || 'Misc'} • 🔌 ${c.plugin}`,
-    `│ 📝 ${c.desc || 'No description yet.'}`,
+    `✦━━━ ⌨️ *${pfx}${c.name}* ━━━✦ ${cmdBadges(c)}`,
+    `📝 ${c.desc || 'No description yet.'}`,
+    `📂 ${c.tags?.[0] || 'Misc'} · 🔌 ${c.plugin}`,
   ]
-  if (c.aliases?.length) lines.push(`│ 🔀 Aliases: ${c.aliases.map(a => pfx + a).join(' ')}`)
+  if (c.aliases?.length) lines.push(`🔀 Aliases: ${c.aliases.map(a => pfx + a).join(' ')}`)
   const meta = []
   if (c.cooldown) meta.push(`cooldown ${typeof c.cooldown === 'number' ? c.cooldown + 's' : c.cooldown}`)
   if (c.cost) meta.push(`cost ${c.cost} coins`)
   meta.push(`+${c.xp ?? 5} XP`)
-  lines.push(`│ ⚙️ ${meta.join(' • ')}`)
-  lines.push(`│ ⌨️ Usage: ${pfx}${c.name}${USAGES[c.name] ? ' ' + USAGES[c.name] : ''}`)
-  lines.push('╰──────────────────')
+  lines.push(`⚙️ ${meta.join(' · ')}`)
+  lines.push(`⌨️ Usage: ${pfx}${c.name}${USAGES[c.name] ? ' ' + USAGES[c.name] : ''}`)
+  lines.push(DIVIDER)
   // "Try it" hint for owner-ish commands makes the card safe to show anyone.
   if (c.ownerOnly) lines.push('👑 Owner-only command.')
   return lines.join('\n')
@@ -84,38 +99,59 @@ export function buildMenu(ctx, { category, style, command } = {}) {
 
   const li = user ? levelInfo(user.xp || 0) : null
   const day = Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0)) / 86400e3)
-  let out = `╭─「 *${name}* ⚡ 」 v${ctx.config.version}\n│ ${ctx.config.tagline}`
-  if (ctx.sender) {
-    out += `\n│ 👤 @${digitsOf(ctx.sender)}${li ? ` • Lv${li.level} • 🪙${user.coins || 0}` : ''}${ctx.store.isPremium?.(ctx.sender) ? ' • 💎PREMIUM' : ''}`
-  }
-  out += `\n│ 📅 ${new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}`
-  if (ctx.startedAt) out += ` • ⏱ up ${fmtDuration(Date.now() - ctx.startedAt)}`
-  out += `\n│ ⌨️ Prefix *${pfx}* • Mode ${ctx.store.data.settings.mode || 'public'} • ${total} commands`
-  out += `\n╰──────────────────`
-
-  if (!focus && wantedStyle !== 'compact') {
-    out += `\n📂 *Categories:* ${order.map(t => `${TAG_ICONS[t] || '✨'}${t}(${byTag.get(t).length})`).join('  ')}`
+  const prettyName = stylizeBold(name)
+  const dateStr = new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+  let out
+  if (focus) {
+    out = `✦━━━ ${TAG_ICONS[focus] || '✨'} ${stylizeBold(focus.toUpperCase())} ━━━✦\n${byTag.get(focus).length} commands · ${pfx}menu for everything`
+  } else if (wantedStyle === 'compact') {
+    out = `⚡ ${prettyName} · ${total} commands · prefix ${pfx}`
+  } else if (wantedStyle === 'detailed') {
+    out = `✦━━━ ⚡ ${prettyName} ━━━✦\n_${total} commands — every description below_`
+  } else {
+    const who = cleanDisplayName(ctx.pushName) || (ctx.sender ? `@${digitsOf(ctx.sender)}` : '')
+    const stats = [
+      who ? `👤 *${who}*${li ? ` · ⭐ Lv${li.level} · 🪙 ${user.coins || 0}` : ''}${ctx.sender && ctx.store.isPremium?.(ctx.sender) ? ' · 💎 Premium' : ''}` : null,
+      `📅 ${dateStr}${ctx.startedAt ? ` · ⏱ ${fmtDuration(Date.now() - ctx.startedAt)}` : ''} · 🤖 ${ctx.store.data.settings.mode || 'public'}`,
+      `⌨️ Prefix *${pfx}* · 📋 ${total} commands · v${ctx.config.version}`,
+    ].filter(Boolean)
+    out = [
+      '✦━━━━━━━━━━━━━━━━━━✦',
+      `⚡ ${prettyName} ⚡`,
+      `_${ctx.config.tagline}_`,
+      DIVIDER,
+      ...stats,
+      DIVIDER,
+      `📂 ${order.map(t => `${TAG_ICONS[t] || '✨'}${t}`).join(' · ')}`,
+    ].join('\n')
   }
 
   for (const tag of tags) {
     const cmds = byTag.get(tag) || []
     const icon = TAG_ICONS[tag] || '✨'
+    const heading = `${icon} ${stylizeBold(tag.toUpperCase())} · ${cmds.length}`
     if (focus || wantedStyle === 'detailed') {
-      out += `\n\n╭─「 ${icon} *${tag}* 」 ${cmds.length}`
-      for (const c of cmds) out += `\n│ ▸ ${pfx}${c.name} — ${truncate(c.desc || '', 90)} ${cmdBadges(c)}`.trimEnd()
-      out += `\n╰─ ${pfx}help <command> for details`
+      const lines = cmds.map(c => `▸ *${pfx}${c.name}* — ${truncate(c.desc || '', 90)} ${cmdBadges(c)}`.trimEnd()).join('\n')
+      out += focus ? `\n\n${lines}` : `\n\n${heading}\n${lines}`
     } else if (wantedStyle === 'compact') {
-      out += `\n\n${icon} *${tag}* (${cmds.length})`
-      for (let i = 0; i < cmds.length; i += 6) out += `\n${cmds.slice(i, i + 6).map(c => `${pfx}${c.name}`).join('  ')}`
+      out += `\n\n${heading}`
+      for (let i = 0; i < cmds.length; i += 4) out += `\n${cmds.slice(i, i + 4).map(c => `${pfx}${c.name}`).join('  ')}`
     } else {
-      out += `\n\n╭─「 ${icon} *${tag}* 」 ${cmds.length} commands`
-      for (let i = 0; i < cmds.length; i += 4) out += `\n│ ${cmds.slice(i, i + 4).map(c => `${pfx}${c.name}`).join('  ')}`
-      out += `\n╰──────────────────`
+      out += `\n\n${heading}`
+      for (let i = 0; i < cmds.length; i += 2) {
+        const cells = cmds.slice(i, i + 2).map(c => `▸ ${pfx}${c.name}`)
+        out += `\n│ ${cells.length === 2 ? cells[0].padEnd(17) + ' ' + cells[1] : cells[0]}`
+      }
     }
   }
 
-  out += `\n\n💡 ${TIPS[day % TIPS.length]}`
-  out += `\n🧭 *${pfx}help <command>* details • *${pfx}menu <category>* section • *${pfx}menu detailed* everything • *${pfx}menustyle compact|classic|detailed* your default`
+  if (wantedStyle === 'compact' && !focus) {
+    out += `\n\n⚡ ${pfx}help <command> for details`
+  } else if (focus) {
+    out += `\n\n${DIVIDER}\n▸ ${pfx}help <command> · ${pfx}menu for everything`
+  } else {
+    out += `\n\n${DIVIDER}\n💡 ${TIPS[day % TIPS.length]}\n🧭 ${pfx}help <command> for details · ${pfx}menustyle to switch style`
+  }
   return out
 }
 
