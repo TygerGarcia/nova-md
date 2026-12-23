@@ -16,6 +16,7 @@ const { loadPlugins, Registry, Router, parseCommand } = await import('../src/cor
 const { config } = await import('../config.js')
 const { buildMenu } = await import('../src/plugins/core.js')
 const { createApiServer } = await import('../src/api/server.js')
+const { ytDlpAssetName, ensureYtDlp } = await import('../src/lib/downloader.js')
 
 const tmpDb = path.join(os.tmpdir(), `nova-test-${process.pid}.json`)
 
@@ -58,6 +59,16 @@ test('slots / blackjack / rps / ttt pure logic', () => {
   assert.equal(rpsWinner('paper', 'scissors'), 'b')
   assert.equal(tttWinner(['X', 'X', 'X', null, null, null, null, null, null]), 'X')
   const b = Array(9).fill(null); const m = botMove(b); assert.ok(m >= 0 && m < 9)
+})
+
+test('yt-dlp asset names per platform + binary resolution (no system binary needed)', async () => {
+  assert.equal(ytDlpAssetName('linux', 'x64'), 'yt-dlp_linux')
+  assert.equal(ytDlpAssetName('linux', 'arm64'), 'yt-dlp_linux_aarch64')
+  assert.equal(ytDlpAssetName('darwin', 'arm64'), 'yt-dlp_macos')
+  assert.equal(ytDlpAssetName('win32', 'x64'), 'yt-dlp.exe')
+  assert.equal(ytDlpAssetName('freebsd', 'x64'), null)
+  const bin = await ensureYtDlp()
+  assert.equal(typeof bin, 'string'); assert.ok(bin.length > 0)
 })
 
 test('offline brain answers basics without keys', () => {
