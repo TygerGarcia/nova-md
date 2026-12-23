@@ -5,6 +5,8 @@ import { fmtDuration, timeAgo, progressBar, mention, truncate, digitsOf } from '
 import { levelInfo } from '../core/store.js'
 import { menuBanner } from '../lib/media.js'
 import { apiHealth } from '../lib/apiClient.js'
+import fs from 'fs'
+import path from 'path'
 
 export const TAG_ICONS = {
   Core: '🏠', AI: '🧠', Admin: '🛡️', Economy: '🪙', Games: '🎮', Downloader: '⬇️',
@@ -155,11 +157,19 @@ export default {
       ctx.store.save()
       await ctx.reply(`🎨 Menu style set to *${u.menuStyle || 'classic'}*. Send .menu to see it!`)
     } },
-    imagemenu: { aliases: ['fullmenu'], desc: 'Menu banner image + the detailed text menu', handler: async (ctx) => {
+    imagemenu: { aliases: ['fullmenu', 'gifmenu'], desc: 'Animated NOVA menu GIF + the detailed text menu', handler: async (ctx) => {
+      let sentGif = false
       try {
-        const banner = await menuBanner(botName(ctx), `${ctx.registry.list().length} commands • prefix ${ctx.store.data.settings.prefix || ctx.config.prefixes[0]}`)
-        await ctx.sendImage(banner, `⚡ ${botName(ctx)} — full menu below 👇`)
-      } catch (e) { console.error('[imagemenu] banner failed:', e.message) }
+        const gif = await fs.promises.readFile(path.join(ctx.config.root, 'assets', 'nova-menu.gif'))
+        await ctx.send({ image: gif, mimetype: 'image/gif', caption: `⚡ ${botName(ctx)} — full menu below 👇` })
+        sentGif = true
+      } catch (e) { console.error('[imagemenu] gif failed:', e.message) }
+      if (!sentGif) {
+        try {
+          const banner = await menuBanner(botName(ctx), `${ctx.registry.list().length} commands • prefix ${ctx.store.data.settings.prefix || ctx.config.prefixes[0]}`)
+          await ctx.sendImage(banner, `⚡ ${botName(ctx)} — full menu below 👇`)
+        } catch (e) { console.error('[imagemenu] banner failed:', e.message) }
+      }
       await replyMenu(ctx, 'detailed')
     } },
     apiinfo: { aliases: ['api'], desc: 'Status of the built-in custom API server', handler: async (ctx) => {

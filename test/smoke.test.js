@@ -219,6 +219,19 @@ test('enhanced menu: help cards, styles, category pages', async () => {
   try { fs.unlinkSync(db) } catch {}
 })
 
+test('imagemenu sends the animated NOVA menu gif', async () => {
+  const { router, db } = await makeRouter()
+  const me = '919999999999@s.whatsapp.net'
+  const sock = mockSock(me)
+  const r = await router.handle(sock, plainMsg(me, '.imagemenu'))
+  assert.equal(r.status, 'ok')
+  const gifMsg = sock.sent.find(s => s.content.image)
+  assert.ok(gifMsg, 'expected an image message')
+  assert.equal(gifMsg.content.mimetype, 'image/gif')
+  assert.equal(Buffer.from(gifMsg.content.image).subarray(0, 3).toString(), 'GIF')
+  try { fs.unlinkSync(db) } catch {}
+})
+
 async function withApiServer(apiOverrides, fn) {
   const made = await makeRouter()
   const cfg = { ...config, api: { port: 0, host: '127.0.0.1', key: '', ...apiOverrides } }
