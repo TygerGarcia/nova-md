@@ -1,5 +1,5 @@
 // NOVA MD — entrypoint.
-//   node index.js              connect to WhatsApp (QR or PAIR_NUMBER pairing code)
+//   node index.js              connect to WhatsApp with a pairing code (default; --qr for QR scan)
 //   node index.js --dry-run    load everything, print the menu + self-check, exit
 //   node index.js --menu       print the generated menu, exit
 //   node index.js --simulate ".ai hello"   test a command with a mock socket (temp DB)
@@ -97,7 +97,9 @@ async function main() {
     return
   }
   const metaCache = new Map()
-  const preferPair = has('--pair') || !!config.pairNumber
+  // Pairing code by default — QR only when explicitly requested (--qr or PAIR_MODE=qr).
+  const qrMode = has('--qr') || config.pairMode === 'qr'
+  const preferPair = !qrMode && (config.pairMode === 'code' || has('--pair') || !!config.pairNumber)
 
   const B = await import('@whiskeysockets/baileys').catch(e => { throw new Error(`Baileys not installed — run: npm install (${e.message})`) })
   const makeWASocket = B.default
@@ -108,7 +110,7 @@ async function main() {
   try { qrMod = (await import('qrcode-terminal')).default } catch {}
 
   const rl = preferPair ? readline.createInterface({ input: process.stdin, output: process.stdout }) : null
-  const question = (q) => new Promise(r => rl.question(q, r))
+  const question = (q) => new Promise(r => { if (!rl || rl.closed) return r(''); rl.question(q, r) })
   let pairingAsked = false
   let reconnectTimer = null
 
@@ -127,14 +129,27 @@ async function main() {
     sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
       if (qr) {
         connectionState = 'pairing'
-        if (qrMod?.generate) qrMod.generate(qr, { small: true })
-        console.log('[whatsapp] Scan the QR above with WhatsApp → Settings → Linked devices → Link a device.')
-        if (preferPair && !sock.authState.creds.registered && !pairingAsked) {
+        if (!preferPair) {
+          // QR mode only when explicitly requested (--qr / PAIR_MODE=qr)
+          if (qrMod?.generate) qrMod.generate(qr, { small: true })
+          console.log('[whatsapp] Scan the QR above with WhatsApp → Settings → Linked devices → Link a device.')
+        } else if (!sock.authState.creds.registered && !pairingAsked) {
           pairingAsked = true
+          console.log('[whatsapp] Pairing-code mode — no QR needed.')
           try {
-            const number = (config.pairNumber || (await question('Enter your WhatsApp number (digits, country code): '))).replace(/\D/g, '')
-            const code = await sock.requestPairingCode(number)
-            console.log(`\n[whatsapp] Pairing code: ${code}\nEnter it in WhatsApp → Linked devices → Link with phone number.\n`)
+            let number = config.pairNumber
+            if (!number && process.stdin.isTTY) number = await question('Enter your WhatsApp number (digits only, with country code): ')
+            number = String(number || '').replace(/\D/g, '')
+            if (number.length < 7) {
+              console.log('[whatsapp] No number given. Set PAIR_NUMBER=919999999999 (country code + number) in .env,')
+              console.log('[whatsapp] or run `node index.js` in a terminal and type it when prompted.')
+            } else {
+              const code = await sock.requestPairingCode(number)
+              const pretty = code.length === 8 ? `${code.slice(0, 4)}-${code.slice(4)}` : code
+              console.log(`\n[whatsapp] Pairing code: ${pretty}`)
+              console.log('[whatsapp] In WhatsApp: Settings → Linked devices → Link with phone number → enter this code.')
+              console.log('[whatsapp] It expires soon — restart the bot for a new code if needed.\n')
+            }
           } catch (e) { console.error('[whatsapp] pairing code failed:', e.message) }
         }
       }
@@ -205,7 +220,7 @@ async function main() {
   if (config.dashboard.enabled) {
     startDashboard({ store, registry, config, connectionState: () => connectionState })
   }
-  console.log(`⚡ ${config.botName} v${config.version} starting… plugins=${registry.plugins.length} commands=${registry.list().length}`)
+  console.log(`⚡ ${config.botName} v${config.version} starting… plugins=${registry.plugins.length} commands=${registry.list().length} pairing=${preferPair ? 'code' : 'qr'}`)
   await connect()
 
   const shutdown = () => { console.log('\n[shutdown] flushing DB…'); store.flush(); process.exit(0) }

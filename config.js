@@ -19,6 +19,8 @@ export const config = {
   sessionDir: process.env.SESSION_DIR || path.join(root, 'session'),
   dbFile: process.env.DB_FILE || path.join(root, 'data', 'db.json'),
   pairNumber: (process.env.PAIR_NUMBER || '').replace(/\D/g, ''),
+  // 'code' = pairing-code login (default), 'qr' = QR scan (or pass --qr)
+  pairMode: (process.env.PAIR_MODE || 'code').toLowerCase(),
   dashboard: {
     enabled: process.env.DASHBOARD !== '0',
     port: Number(process.env.DASHBOARD_PORT || 8790),

@@ -25,7 +25,7 @@ git clone https://github.com/TygerGarcia/nova-md.git
 cd nova-md
 npm install
 cp .env.example .env   # set OWNER_NUMBER
-node index.js          # scan the QR to link
+node index.js          # enter your number → link with pairing code
 ```
 
 ## ⌨️ Commands
