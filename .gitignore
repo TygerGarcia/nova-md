@@ -4,5 +4,7 @@ session/*
 data/db.json
 data/db.json.bak
 .env
+cookies.txt
+*cookies*.txt
 *.log
 tmp/
