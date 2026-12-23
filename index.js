@@ -100,6 +100,8 @@ async function main() {
   // Pairing code by default — QR only when explicitly requested (--qr or PAIR_MODE=qr).
   const qrMode = has('--qr') || config.pairMode === 'qr'
   const preferPair = !qrMode && (config.pairMode === 'code' || has('--pair') || !!config.pairNumber)
+  let pairTargetNumber = config.pairNumber
+  const alreadyRegistered = () => { try { return JSON.parse(fs.readFileSync(path.join(config.sessionDir, 'creds.json'), 'utf8')).registered === true } catch { return false } }
 
   const B = await import('@whiskeysockets/baileys').catch(e => { throw new Error(`Baileys not installed — run: npm install (${e.message})`) })
   const makeWASocket = B.default
@@ -110,7 +112,13 @@ async function main() {
   try { qrMod = (await import('qrcode-terminal')).default } catch {}
 
   const rl = preferPair ? readline.createInterface({ input: process.stdin, output: process.stdout }) : null
-  const question = (q) => new Promise(r => { if (!rl || rl.closed) return r(''); rl.question(q, r) })
+  let pendingAnswer = null
+  rl?.on('close', () => { pendingAnswer?.(''); pendingAnswer = null })
+  const question = (q) => new Promise(r => {
+    if (!rl || rl.closed) return r('')
+    pendingAnswer = r
+    rl.question(q, (a) => { pendingAnswer = null; r(a) })
+  })
   let pairingAsked = false
   let reconnectTimer = null
 
@@ -137,12 +145,9 @@ async function main() {
           pairingAsked = true
           console.log('[whatsapp] Pairing-code mode — no QR needed.')
           try {
-            let number = config.pairNumber
-            if (!number && process.stdin.isTTY) number = await question('Enter your WhatsApp number (digits only, with country code): ')
-            number = String(number || '').replace(/\D/g, '')
+            const number = String(pairTargetNumber || '').replace(/\D/g, '')
             if (number.length < 7) {
-              console.log('[whatsapp] No number given. Set PAIR_NUMBER=919999999999 (country code + number) in .env,')
-              console.log('[whatsapp] or run `node index.js` in a terminal and type it when prompted.')
+              console.log('[whatsapp] No valid pairing number. Set PAIR_NUMBER=919999999999 (country code + number) in .env and restart.')
             } else {
               const code = await sock.requestPairingCode(number)
               const pretty = code.length === 8 ? `${code.slice(0, 4)}-${code.slice(4)}` : code
@@ -221,6 +226,21 @@ async function main() {
     startDashboard({ store, registry, config, connectionState: () => connectionState })
   }
   console.log(`⚡ ${config.botName} v${config.version} starting… plugins=${registry.plugins.length} commands=${registry.list().length} pairing=${preferPair ? 'code' : 'qr'}`)
+
+  // Ask for the pairing number right at startup (skipped if already linked or PAIR_NUMBER is set).
+  if (preferPair && !pairTargetNumber && !alreadyRegistered()) {
+    const answer = await question('📱 Enter your WhatsApp number for the pairing code (digits only, with country code): ')
+    const entered = String(answer || '').replace(/\D/g, '')
+    if (entered.length >= 7) {
+      pairTargetNumber = entered
+      console.log(`[whatsapp] Pairing code will be requested for +${entered}`)
+    } else if (entered) {
+      console.log('[whatsapp] That number looks too short — set PAIR_NUMBER in .env and restart.')
+    } else {
+      console.log('[whatsapp] No number entered — set PAIR_NUMBER in .env and restart, or run in a terminal to type it at startup.')
+    }
+  }
+
   await connect()
 
   const shutdown = () => { console.log('\n[shutdown] flushing DB…'); store.flush(); process.exit(0) }
