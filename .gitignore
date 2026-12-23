@@ -1,0 +1,8 @@
+node_modules/
+session/*
+!session/.gitkeep
+data/db.json
+data/db.json.bak
+.env
+*.log
+tmp/

@@ -1,0 +1,33 @@
+{
+  "name": "nova-md",
+  "version": "1.1.0",
+  "description": "NOVA MD — a modular, loaded WhatsApp bot built from scratch (Baileys). Economy, games, AI, group shields, converters, downloaders, scheduler, dashboard.",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "pair": "node index.js --pair",
+    "dry": "node index.js --dry-run",
+    "menu": "node index.js --menu",
+    "simulate": "node index.js --simulate",
+    "api": "node index.js --api-only",
+    "test": "node --test test/smoke.test.js"
+  },
+  "keywords": [
+    "whatsapp",
+    "bot",
+    "baileys",
+    "nova-md"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@hapi/boom": "^10.0.1",
+    "@whiskeysockets/baileys": "^7.0.0",
+    "pino": "^9.0.0",
+    "qrcode": "^1.5.4",
+    "qrcode-terminal": "^0.12.0"
+  }
+}
