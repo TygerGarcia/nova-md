@@ -7,6 +7,19 @@ const root = path.dirname(fileURLToPath(import.meta.url))
 try { process.loadEnvFile?.(path.join(root, '.env')) } catch {}
 const list = (v) => (v || '').split(/[,\s]+/).map(s => s.replace(/\D/g, '')).filter(Boolean)
 
+// Panel-aware ports: hosting panels (Render/Railway/Heroku…) inject $PORT and
+// expect the app on 0.0.0.0:$PORT. Locally we stay on 127.0.0.1:8790/8791.
+export function resolvePorts(env = process.env) {
+  const panelPort = Number(env.PORT) || 0
+  return {
+    dashboardPort: Number(env.DASHBOARD_PORT) || panelPort || 8790,
+    apiPort: Number(env.API_PORT) || (panelPort ? panelPort + 1 : 8791),
+    dashboardHost: env.DASHBOARD_HOST || (panelPort ? '0.0.0.0' : '127.0.0.1'),
+    apiHost: env.API_HOST || (panelPort ? '0.0.0.0' : '127.0.0.1'),
+  }
+}
+const ports = resolvePorts()
+
 export const config = {
   root,
   botName: process.env.BOT_NAME || 'NOVA MD',
@@ -23,15 +36,15 @@ export const config = {
   pairMode: (process.env.PAIR_MODE || 'code').toLowerCase(),
   dashboard: {
     enabled: process.env.DASHBOARD !== '0',
-    port: Number(process.env.DASHBOARD_PORT || 8790),
-    host: '127.0.0.1',
+    port: ports.dashboardPort,
+    host: ports.dashboardHost,
   },
   // Custom API server (src/api/server.js). Binds localhost only unless API_HOST set.
   // If NOVA_API_KEY is set, mutating/expensive routes need it (x-api-key header).
   api: {
     enabled: process.env.API_ENABLED !== '0',
-    port: Number(process.env.API_PORT || 8791),
-    host: process.env.API_HOST || '127.0.0.1',
+    port: ports.apiPort,
+    host: ports.apiHost,
     key: process.env.NOVA_API_KEY || process.env.API_KEY || '',
     get baseUrl() { return (process.env.API_BASE_URL || `http://${this.host}:${this.port}`).replace(/\/$/, '') },
   },

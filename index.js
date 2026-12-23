@@ -86,6 +86,13 @@ async function main() {
   const { store, registry, router } = await makeBot(config.dbFile)
   let connectionState = 'connecting'
 
+  // Panel/fresh-deploy safety: make sure runtime folders exist.
+  fs.mkdirSync(config.sessionDir, { recursive: true })
+  fs.mkdirSync(path.dirname(config.dbFile), { recursive: true })
+  if ((config.dashboard.host === '0.0.0.0' || config.api.host === '0.0.0.0') && !config.api.key) {
+    console.log('[panel] Dashboard/API are bound to 0.0.0.0 (PORT mode) — set NOVA_API_KEY in env to protect API writes.')
+  }
+
   if (config.api.enabled) startApiServer({ store, registry, config, connectionState: () => connectionState })
 
   if (has('--api-only')) {

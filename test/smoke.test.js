@@ -13,7 +13,7 @@ const { Store, levelInfo } = await import('../src/core/store.js')
 const { spinSlots, handValue, rpsWinner, tttWinner, botMove } = await import('../src/lib/games.js')
 const { offlineBrain } = await import('../src/lib/ai.js')
 const { loadPlugins, Registry, Router, parseCommand } = await import('../src/core/router.js')
-const { config } = await import('../config.js')
+const { config, resolvePorts } = await import('../config.js')
 const { buildMenu } = await import('../src/plugins/core.js')
 const { createApiServer } = await import('../src/api/server.js')
 const { ytDlpAssetName, ensureYtDlp } = await import('../src/lib/downloader.js')
@@ -59,6 +59,15 @@ test('slots / blackjack / rps / ttt pure logic', () => {
   assert.equal(rpsWinner('paper', 'scissors'), 'b')
   assert.equal(tttWinner(['X', 'X', 'X', null, null, null, null, null, null]), 'X')
   const b = Array(9).fill(null); const m = botMove(b); assert.ok(m >= 0 && m < 9)
+})
+
+test('panel PORT mapping: $PORT → dashboard, $PORT+1 → API, 0.0.0.0 only in panel mode', () => {
+  assert.deepEqual(resolvePorts({}), { dashboardPort: 8790, apiPort: 8791, dashboardHost: '127.0.0.1', apiHost: '127.0.0.1' })
+  assert.deepEqual(resolvePorts({ PORT: '10000' }), { dashboardPort: 10000, apiPort: 10001, dashboardHost: '0.0.0.0', apiHost: '0.0.0.0' })
+  const overridden = resolvePorts({ PORT: '10000', DASHBOARD_PORT: '1234', API_PORT: '5678', API_HOST: '127.0.0.1' })
+  assert.equal(overridden.dashboardPort, 1234)
+  assert.equal(overridden.apiPort, 5678)
+  assert.equal(overridden.apiHost, '127.0.0.1')
 })
 
 test('yt-dlp asset names per platform + binary resolution (no system binary needed)', async () => {
